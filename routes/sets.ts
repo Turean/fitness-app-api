@@ -172,9 +172,21 @@ router.delete(
             return res.status(404).json({ msg: "Set not found" })
         }
 
-        const deleteSet = await prisma.set.delete({
-            where: { id: set.id },
-        })
+        // Later sets move down one, so deleting set 2 of 3 leaves 1 and 2.
+        // One transaction, or a failure in between would leave a gap.
+        const [deleteSet] = await prisma.$transaction([
+            prisma.set.delete({
+                where: { id: set.id },
+            }),
+            prisma.set.updateMany({
+                where: {
+                    workoutExerciseId: set.workoutExerciseId,
+                    setNumber: { gt: set.setNumber },
+                },
+                data: { setNumber: { decrement: 1 } },
+            }),
+        ])
+
         return res.status(200).json(deleteSet)
     },
 )

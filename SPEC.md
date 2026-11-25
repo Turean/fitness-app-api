@@ -154,7 +154,7 @@ The `auth` middleware verifies the token and attaches the payload to `res.locals
 | GET | `/workoutExercises/:workoutExerciseId/sets` | Yes | — | Ownership checked through `workoutExercise.session.userId`. Returns the array of sets for that workout exercise. |
 | POST | `/workoutExercises/:workoutExerciseId/sets` | Yes | `reps, weight` | The **only** way to create a set. Logs one set against an existing workout exercise. Ownership checked through `workoutExercise.session.userId` (`404`). `setNumber` is **not** accepted from the client; the server assigns it. |
 | PATCH | `/workoutExercises/:workoutExerciseId/sets/:setId` | Yes | `reps?, weight?` | Fixes a mistyped set. Same three-part ownership check as the delete below. Updates only the fields sent; `400` if neither is. `setNumber` is not editable. |
-| DELETE | `/workoutExercises/:workoutExerciseId/sets/:setId` | Yes | — | Checks all three at once: the set's `id`, that its `workoutExerciseId` matches the one in the URL, and that the owning session belongs to the requester. |
+| DELETE | `/workoutExercises/:workoutExerciseId/sets/:setId` | Yes | — | Checks all three at once: the set's `id`, that its `workoutExerciseId` matches the one in the URL, and that the owning session belongs to the requester. Later sets of the same workout exercise move down one, in the same transaction, so the numbers stay `1, 2, 3…`. |
 
 ---
 
@@ -197,7 +197,7 @@ prisma.set.findFirst({
 
 **One way to create a set.** A set is only ever created by `POST /workoutExercises/:id/sets`, one at a time. This mirrors how a workout actually happens — you pick an exercise, then record each set as you finish it — and it means there is a single place where a set is validated and numbered, rather than two paths that have to be kept in agreement.
 
-**`setNumber` belongs to the server.** The client never sends it. The route reads the highest `setNumber` already logged for that workout exercise and adds 1, so a client can log set after set without tracking how many it has already sent, and two sets can't collide on a number. Deleting a set in the middle leaves a gap (`1, 3, 4`) rather than renumbering the rows around it — `setNumber` records the order a set was performed in, not its current position in the list.
+**`setNumber` belongs to the server.** The client never sends it. The route reads the highest `setNumber` already logged for that workout exercise and adds 1, so a client can log set after set without tracking how many it has already sent, and two sets can't collide on a number. Deleting a set in the middle renumbers the ones after it — `1, 2, 3, 4` minus set 2 becomes `1, 2, 3`, not `1, 3, 4` — because lifters count sets by position, and a gap reads like a missing set. The order stays the order they were performed in. The delete and the renumbering run in one `$transaction`, so a failure between them can't leave a gap.
 
 **Updates are partial.** Every `PATCH` builds its `data` object from the fields actually present in the body, so a client can change a note without resending the session type it isn't touching. A field is considered sent when it is not `undefined` — which lets `note: null` mean "clear this" rather than "leave it alone", since `note` is the one nullable column. If no editable field is sent at all, the route returns `400 "nothing to update"` rather than issuing a write that changes nothing.
 
