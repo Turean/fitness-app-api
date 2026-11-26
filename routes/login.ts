@@ -16,6 +16,11 @@ router.get("/verify", auth, async (req, res) => {
         omit: { password: true },
     })
 
+    // A valid token can outlive its user, e.g. after the account is deleted.
+    if (!user) {
+        return res.status(401).json({ msg: "user not found" })
+    }
+
     res.json(user)
 })
 

@@ -114,7 +114,7 @@ The `auth` middleware verifies the token and attaches the payload to `res.locals
 | Method | Path | Auth | Body | Notes |
 |---|---|---|---|---|
 | POST | `/login` | No | `username, password` | `{ safeUser, token }` on success. A wrong password and an unknown username both get the same `401 "invalid username or password"`, so the response doesn't reveal which usernames exist. |
-| GET | `/verify` | Yes | — | Returns the logged-in user's own record. |
+| GET | `/verify` | Yes | — | Returns the logged-in user's own record. `401` if the token is valid but its user no longer exists — a token outlives a deleted account, and answering `200` with `null` would look like a signed-in user with no name. |
 
 ### Exercises
 
