@@ -5,6 +5,45 @@ import { parseId } from "../lib/validate"
 
 export const router = express.Router()
 
+router.get(
+    "/workoutExercises/:workoutExerciseId/previous",
+    auth,
+    async (req, res) => {
+        const workoutExerciseId = parseId(req.params?.workoutExerciseId)
+        const userId = res.locals.user.id
+
+        if (workoutExerciseId === null) {
+            return res.status(404).json({ msg: "workout exercise not found" })
+        }
+
+        const current = await prisma.workoutExercise.findFirst({
+            where: { id: workoutExerciseId, session: { userId } },
+            include: { session: true },
+        })
+
+        if (!current) {
+            return res.status(404).json({ msg: "workout exercise not found" })
+        }
+
+        const previous = await prisma.workoutExercise.findFirst({
+            where: {
+                exerciseId: current.exerciseId,
+                session: { userId, date: { lt: current.session.date } },
+                sets: { some: {} },
+            },
+            orderBy: { session: { date: "desc" } },
+            include: {
+                session: {
+                    select: { id: true, date: true, sessionType: true },
+                },
+                sets: { orderBy: { setNumber: "asc" } },
+            },
+        })
+
+        res.json({ previous })
+    },
+)
+
 router.post("/sessions/:sessionId/workoutExercises", auth, async (req, res) => {
     const sessionId = parseId(req.params?.sessionId)
     const userId = res.locals.user.id
