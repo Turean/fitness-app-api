@@ -5,6 +5,9 @@
     "main": "index.js",
     "scripts": {
         "dev": "tsx watch index.ts",
+        "build": "prisma generate",
+        "migrate": "prisma migrate deploy",
+        "start": "tsx index.ts",
         "reset": "prisma migrate reset --force",
         "seed": "tsx seed/main.ts"
     },

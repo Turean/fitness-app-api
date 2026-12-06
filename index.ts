@@ -45,6 +45,15 @@ app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     res.status(500).json({ msg: "something went wrong" })
 })
 
-app.listen(8800, () => {
-    console.log("Fitness app API running at 8800...")
-})
+const port = Number(process.env.PORT ?? 8800)
+// Unset: every interface, as in development. On the server HOST=127.0.0.1,
+// so only the web app on the same machine can reach the API.
+const host = process.env.HOST
+
+const onListen = () => console.log(`Fitness app API running at ${host ?? "*"}:${port}...`)
+
+if (host) {
+    app.listen(port, host, onListen)
+} else {
+    app.listen(port, onListen)
+}

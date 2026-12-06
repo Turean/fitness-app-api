@@ -233,6 +233,17 @@ npm run seed   # optional, adds sample data
 npm run dev    # starts on port 8800
 ```
 
+**Production.** A server runs the same code with three scripts instead of `npm run dev`:
+
+```bash
+npm ci
+npm run build     # prisma generate
+npm run migrate   # prisma migrate deploy: applies only migrations not yet applied, never resets
+npm start         # tsx index.ts, no file watching
+```
+
+Two optional variables control where it listens: `PORT` (default `8800`) and `HOST` (default: every interface). On a server, `HOST=127.0.0.1` keeps the API off the network entirely; only the web app on the same machine reaches it, which is all the architecture needs. `prisma` and `tsx` are dev dependencies but are needed at run time, so install with plain `npm ci`, not with `NODE_ENV=production` or `--omit=dev`.
+
 ---
 
 ## Built So Far
