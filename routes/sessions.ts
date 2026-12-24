@@ -1,6 +1,7 @@
 import express from "express"
 import { prisma } from "../lib/prisma"
 import { auth } from "../middlewares/auth"
+import { ANOTHER_ACTIVE } from "../lib/session"
 import { isNonEmptyString, isPositiveInt, parseId } from "../lib/validate"
 
 export const router = express.Router()
@@ -67,6 +68,14 @@ router.post("/sessions", auth, async (req, res) => {
         }
     }
 
+    const active = await prisma.session.findFirst({
+        where: { userId, endedAt: null },
+    })
+
+    if (active) {
+        return res.status(409).json(ANOTHER_ACTIVE)
+    }
+
     const session = await prisma.session.create({
         data: {
             sessionType: sessionType.toUpperCase(),
@@ -118,6 +127,75 @@ router.patch("/sessions/:id", auth, async (req, res) => {
         where: { id: session.id },
         data,
     })
+    return res.json(updated)
+})
+
+router.post("/sessions/:id/end", auth, async (req, res) => {
+    const id = parseId(req.params?.id)
+    const userId = res.locals.user.id
+
+    if (id === null) {
+        return res.status(404).json({ msg: "session not found" })
+    }
+
+    const session = await prisma.session.findFirst({ where: { id, userId } })
+
+    if (!session) {
+        return res.status(404).json({ msg: "session not found" })
+    }
+
+    if (session.endedAt) {
+        return res.json(session)
+    }
+
+    const setCount = await prisma.set.count({
+        where: { workoutExercise: { sessionId: session.id } },
+    })
+
+    if (setCount === 0) {
+        return res
+            .status(409)
+            .json({ msg: "a session with no sets can't be ended" })
+    }
+
+    const ended = await prisma.session.update({
+        where: { id: session.id },
+        data: { endedAt: new Date() },
+    })
+    return res.json(ended)
+})
+
+router.post("/sessions/:id/reopen", auth, async (req, res) => {
+    const id = parseId(req.params?.id)
+    const userId = res.locals.user.id
+
+    if (id === null) {
+        return res.status(404).json({ msg: "session not found" })
+    }
+
+    const session = await prisma.session.findFirst({ where: { id, userId } })
+
+    if (!session) {
+        return res.status(404).json({ msg: "session not found" })
+    }
+
+    if (session.endedAt === null) {
+        return res.json(session)
+    }
+
+    const active = await prisma.session.findFirst({
+        where: { userId, endedAt: null },
+    })
+
+    if (active) {
+        return res.status(409).json(ANOTHER_ACTIVE)
+    }
+
+    const updated = await prisma.session.update({
+        where: { id: session.id },
+        data: { endedAt: null },
+    })
+
     return res.json(updated)
 })
 

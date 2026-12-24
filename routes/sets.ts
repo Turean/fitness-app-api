@@ -1,6 +1,7 @@
 import express from "express"
 import { prisma } from "../lib/prisma"
 import { auth } from "../middlewares/auth"
+import { SESSION_ENDED } from "../lib/session"
 import { isNonNegativeNumber, isPositiveInt, parseId } from "../lib/validate"
 
 export const router = express.Router()
@@ -61,10 +62,15 @@ router.post(
                     userId: res.locals.user.id,
                 },
             },
+            include: { session: true },
         })
 
         if (!workoutExercise) {
             return res.status(404).json({ msg: "workout exercise not found" })
+        }
+
+        if (workoutExercise.session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
         }
 
         const lastSet = await prisma.set.findFirst({
@@ -131,10 +137,15 @@ router.patch(
                     },
                 },
             },
+            include: { workoutExercise: { include: { session: true } } },
         })
 
         if (!set) {
             return res.status(404).json({ msg: "set not found" })
+        }
+
+        if (set.workoutExercise.session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
         }
 
         const updated = await prisma.set.update({
@@ -166,10 +177,15 @@ router.delete(
                     },
                 },
             },
+            include: { workoutExercise: { include: { session: true } } },
         })
 
         if (!set) {
             return res.status(404).json({ msg: "Set not found" })
+        }
+
+        if (set.workoutExercise.session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
         }
 
         // Later sets move down one, so deleting set 2 of 3 leaves 1 and 2.

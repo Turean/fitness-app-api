@@ -1,6 +1,7 @@
 import express from "express"
 import { prisma } from "../lib/prisma"
 import { auth } from "../middlewares/auth"
+import { SESSION_ENDED } from "../lib/session"
 import { parseId } from "../lib/validate"
 
 export const router = express.Router()
@@ -56,6 +57,10 @@ router.post("/sessions/:sessionId/workoutExercises", auth, async (req, res) => {
         where: { id: sessionId, userId },
     })
     if (session) {
+        if (session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
+        }
+
         const exerciseId = parseId(req.body?.exerciseId)
 
         if (exerciseId === null) {
@@ -107,6 +112,10 @@ router.patch(
             return res.status(404).json({ msg: "session not found" })
         }
 
+        if (session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
+        }
+
         const workoutExercise = await prisma.workoutExercise.findFirst({
             where: { id: weId, sessionId: session.id },
         })
@@ -149,6 +158,10 @@ router.delete(
 
         if (!session) {
             return res.status(404).json({ msg: "session not found" })
+        }
+
+        if (session.endedAt) {
+            return res.status(409).json(SESSION_ENDED)
         }
 
         const workoutExercise = await prisma.workoutExercise.findFirst({

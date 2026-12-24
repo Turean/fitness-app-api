@@ -88,29 +88,40 @@ async function main() {
     console.log("Exercise seeding done. \n")
 
     console.log("Session seeding started...")
+    const now = new Date()
     await prisma.session.createMany({
         data: [
             {
                 sessionType: "PUSH",
                 userId: 1,
+                date: now,
+                endedAt: now,
             },
             {
                 sessionType: "PULL",
                 note: "Did tricep curl",
                 userId: 2,
+                date: now,
+                endedAt: now,
             },
             {
                 sessionType: "LEGS",
                 userId: 1,
+                date: now,
+                endedAt: now,
             },
             {
                 sessionType: "LEGS",
                 userId: 2,
+                date: now,
+                endedAt: now,
             },
             {
                 sessionType: "PUSH",
                 note: "First session",
                 userId: 3,
+                date: now,
+                endedAt: now,
             },
         ],
     })

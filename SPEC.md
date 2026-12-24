@@ -44,7 +44,8 @@ A single gym visit.
 | id | Int | primary key |
 | sessionType | String | `"PUSH"`, `"PULL"`, or `"LEGS"` — uppercased before saving |
 | note | String? | optional |
-| date | DateTime | defaults to now |
+| date | DateTime | defaults to now; when the session started |
+| endedAt | DateTime? | `null` while the session is active. Equal to `date` when it ended before this field existed, so its duration is unknown |
 | userId | Int | foreign key → User |
 
 ### WorkoutExercise
@@ -133,8 +134,10 @@ The `auth` middleware verifies the token and attaches the payload to `res.locals
 |---|---|---|---|---|
 | GET | `/sessions` | Yes | — | Logged-in user's sessions, newest first. Each carries `_count.workoutExercises`, so a list can show how many exercises a session has without a request per session. Optional `?limit=N` returns only the newest `N` — so a page showing five recent sessions doesn't download the whole history. `N` must be a whole number of 1 or more (`400` otherwise, including `0`, decimals, text, an empty value, or `limit` given twice). Without it, every session is returned. |
 | GET | `/sessions/:id` | Yes | — | One session with its `workoutExercises`, each carrying its `exercise` and its `sets`, so a session detail view needs a single request. Workout exercises come in the order they were added and sets in `setNumber` order — both are sorted explicitly, since SQL returns rows in no guaranteed order otherwise. `404` if it doesn't exist or isn't the requester's. |
-| POST | `/sessions` | Yes | `sessionType, note?` | `sessionType` required (`400` if missing), uppercased before saving. |
+| POST | `/sessions` | Yes | `sessionType, note?` | `sessionType` required (`400` if missing), uppercased before saving. `409` if the user already has an active session. |
 | PATCH | `/sessions/:id` | Yes | `sessionType?, note?` | Ownership-checked. Updates only the fields sent; `sessionType` is uppercased. `note: null` clears the note. `400` if neither field is sent. |
+| POST | `/sessions/:id/end` | Yes | — | Ownership-checked. Sets `endedAt` to now. Ending an already ended session changes nothing and returns it. `409` if it has no sets. |
+| POST | `/sessions/:id/reopen` | Yes | — | Ownership-checked. Clears `endedAt`. Reopening an active session changes nothing and returns it. `409` if the user has another active session. |
 | DELETE | `/sessions/:id` | Yes | — | Ownership-checked, then deleted. Cascades to its `WorkoutExercise` and `Set` records. |
 
 ### Workout Exercises
@@ -194,6 +197,10 @@ prisma.set.findFirst({
 
 **`userId` always comes from the JWT**, never from the request body — this is what stops a user from creating or touching data under someone else's account.
 
+**An ended session is locked.** Adding, changing or deleting its workout exercises and sets answers `409 "this session has ended"`; reopen it first. Its type and note can still be edited, and it can still be deleted. The check runs after the ownership check, so someone else's session stays a `404`.
+
+**One active session per user.** Starting or reopening a session answers `409` while another has `endedAt: null`.
+
 **What counts as a valid set.** `reps` must be an integer greater than 0 — a set with no reps isn't a set. `weight` is a `Float` and only has to be a finite number **greater than or equal to 0**. Both ends of that matter: 0 is a real value, since a bodyweight pull-up carries no added load, and fractions are real too — 2.5 kg plates and 1.25 kg microplates make 7.5 and 22.5 ordinary working weights. `reps` stays an integer; half a repetition isn't a thing. Neither is truth-checked, since `if (!weight)` would reject that legitimate 0.
 
 **One way to create a set.** A set is only ever created by `POST /workoutExercises/:id/sets`, one at a time. This mirrors how a workout actually happens — you pick an exercise, then record each set as you finish it — and it means there is a single place where a set is validated and numbered, rather than two paths that have to be kept in agreement.
@@ -248,7 +255,7 @@ Two optional variables control where it listens: `PORT` (default `8800`) and `HO
 
 ## Built So Far
 
-- Sessions — create, read (list + by id), update, delete
+- Sessions — create, read (list + by id), update, end, reopen, delete
 - Exercises — create, read (list), update, delete
 - WorkoutExercises — create (always empty), update (swap the exercise), delete (no read route yet; they come back nested inside `GET /sessions/:id`)
 - Sets — create (one at a time), update, delete, read (list). `weight`

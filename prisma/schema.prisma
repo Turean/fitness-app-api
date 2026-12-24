@@ -39,6 +39,7 @@ model Session {
   sessionType      String
   note             String?
   date             DateTime          @default(now())
+  endedAt          DateTime?
   userId           Int
   user             User              @relation(fields: [userId], references: [id])
   workoutExercises WorkoutExercise[]
