@@ -28,11 +28,11 @@ router.get(
             },
         })
 
-        if (workoutExercise) {
-            return res.json(workoutExercise.sets)
+        if (!workoutExercise) {
+            return res.status(404).json({ msg: "workout exercise not found" })
         }
 
-        res.status(404).json({ msg: "workout exercise not found" })
+        return res.json(workoutExercise.sets)
     },
 )
 
@@ -190,7 +190,7 @@ router.delete(
 
         // Later sets move down one, so deleting set 2 of 3 leaves 1 and 2.
         // One transaction, or a failure in between would leave a gap.
-        const [deleteSet] = await prisma.$transaction([
+        const [deleted] = await prisma.$transaction([
             prisma.set.delete({
                 where: { id: set.id },
             }),
@@ -203,6 +203,6 @@ router.delete(
             }),
         ])
 
-        return res.status(200).json(deleteSet)
+        return res.json(deleted)
     },
 )

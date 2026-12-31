@@ -1,7 +1,7 @@
 import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
-import { Prisma } from "../generated/prisma/client"
+import { isUniqueViolation, uniqueFields } from "../lib/prisma-errors"
 import { isNonEmptyString } from "../lib/validate"
 import { signToken } from "../lib/token"
 
@@ -35,10 +35,7 @@ router.post("/users", async (req, res) => {
         const { password: _password, ...safeUser } = user
         return res.status(201).json({ safeUser, token: signToken(user.id) })
     } catch (e) {
-        if (
-            e instanceof Prisma.PrismaClientKnownRequestError &&
-            e.code === "P2002"
-        ) {
+        if (isUniqueViolation(e)) {
             const fields = uniqueFields(e)
 
             if (fields.includes("username")) {
@@ -54,11 +51,3 @@ router.post("/users", async (req, res) => {
         throw e
     }
 })
-
-function uniqueFields(e: Prisma.PrismaClientKnownRequestError): string[] {
-    const adapterError = e.meta?.driverAdapterError as
-        | { cause?: { constraint?: { fields?: string[] } } }
-        | undefined
-
-    return adapterError?.cause?.constraint?.fields ?? []
-}

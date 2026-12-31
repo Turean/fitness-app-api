@@ -46,11 +46,12 @@ router.get("/sessions/:id", auth, async (req, res) => {
             },
         },
     })
-    if (session) {
-        return res.json(session)
+
+    if (!session) {
+        return res.status(404).json({ msg: "session not found" })
     }
 
-    res.status(404).json({ msg: "session not found" })
+    return res.json(session)
 })
 
 router.post("/sessions", auth, async (req, res) => {
@@ -211,11 +212,12 @@ router.delete("/sessions/:id", auth, async (req, res) => {
         where: { id, userId },
     })
 
-    if (session) {
-        const deleteSession = await prisma.session.delete({
-            where: { id: session.id },
-        })
-        return res.status(200).json(deleteSession)
+    if (!session) {
+        return res.status(404).json({ msg: "session not found" })
     }
-    res.status(404).json({ msg: "session not found" })
+
+    const deleted = await prisma.session.delete({
+        where: { id: session.id },
+    })
+    return res.json(deleted)
 })

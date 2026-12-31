@@ -1,27 +1,23 @@
 import express from "express"
 import type { NextFunction, Request, Response } from "express"
+import { router as exercisesRouter } from "./routes/exercises"
+import { router as loginRouter } from "./routes/login"
+import { router as sessionsRouter } from "./routes/sessions"
+import { router as setsRouter } from "./routes/sets"
+import { router as usersRouter } from "./routes/users"
+import { router as workoutExercisesRouter } from "./routes/workoutExercises"
+
 const app = express()
 
 app.use(express.json())
 app.use(express.urlencoded())
 
-import { router as sessionsRouter } from "./routes/sessions"
 app.use(sessionsRouter)
-
-import { router as exercisesRouter } from "./routes/exercises"
 app.use(exercisesRouter)
-
-import { router as usersRouter } from "./routes/users"
 app.use(usersRouter)
-
-import { router as loginRouter } from "./routes/login"
 app.use(loginRouter)
-
-import { router as workoutExerciseRouter } from "./routes/workoutExercises"
-app.use(workoutExerciseRouter)
-
-import { router as setRouter } from "./routes/sets"
-app.use(setRouter)
+app.use(workoutExercisesRouter)
+app.use(setsRouter)
 
 app.get("/", (req, res) => {
     res.json({ status: "Fitness app API running..." })

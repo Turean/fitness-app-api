@@ -56,34 +56,36 @@ router.post("/sessions/:sessionId/workoutExercises", auth, async (req, res) => {
     const session = await prisma.session.findFirst({
         where: { id: sessionId, userId },
     })
-    if (session) {
-        if (session.endedAt) {
-            return res.status(409).json(SESSION_ENDED)
-        }
 
-        const exerciseId = parseId(req.body?.exerciseId)
-
-        if (exerciseId === null) {
-            return res.status(400).json({ msg: "valid exercise id required" })
-        }
-
-        const exercise = await prisma.exercise.findFirst({
-            where: { id: exerciseId, userId },
-        })
-
-        if (!exercise) {
-            return res.status(404).json({ msg: "exercise not found" })
-        }
-
-        const workoutExercise = await prisma.workoutExercise.create({
-            data: {
-                sessionId: session.id,
-                exerciseId: exercise.id,
-            },
-        })
-        return res.status(201).json(workoutExercise)
+    if (!session) {
+        return res.status(404).json({ msg: "session not found" })
     }
-    res.status(404).json({ msg: "session not found" })
+
+    if (session.endedAt) {
+        return res.status(409).json(SESSION_ENDED)
+    }
+
+    const exerciseId = parseId(req.body?.exerciseId)
+
+    if (exerciseId === null) {
+        return res.status(400).json({ msg: "valid exercise id required" })
+    }
+
+    const exercise = await prisma.exercise.findFirst({
+        where: { id: exerciseId, userId },
+    })
+
+    if (!exercise) {
+        return res.status(404).json({ msg: "exercise not found" })
+    }
+
+    const workoutExercise = await prisma.workoutExercise.create({
+        data: {
+            sessionId: session.id,
+            exerciseId: exercise.id,
+        },
+    })
+    return res.status(201).json(workoutExercise)
 })
 
 router.patch(
@@ -172,9 +174,9 @@ router.delete(
             return res.status(404).json({ msg: "workout exercise not found" })
         }
 
-        const deleteWorkoutExercise = await prisma.workoutExercise.delete({
+        const deleted = await prisma.workoutExercise.delete({
             where: { id: workoutExercise.id },
         })
-        return res.status(200).json(deleteWorkoutExercise)
+        return res.json(deleted)
     },
 )

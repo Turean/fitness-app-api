@@ -2,13 +2,13 @@ import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
 import { signToken } from "../lib/token"
-
-import { auth } from "../middlewares/auth"
 import { isNonEmptyString } from "../lib/validate"
+import { auth } from "../middlewares/auth"
 
 export const router = express.Router()
 
 const DUMMY_HASH = bcrypt.hashSync("dummy-password", 10)
+
 router.get("/verify", auth, async (req, res) => {
     const id = res.locals.user.id
     const user = await prisma.user.findUnique({

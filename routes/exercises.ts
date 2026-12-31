@@ -1,7 +1,7 @@
 import express from "express"
 import { prisma } from "../lib/prisma"
 import { auth } from "../middlewares/auth"
-import { Prisma } from "../generated/prisma/client"
+import { isUniqueViolation } from "../lib/prisma-errors"
 import { isNonEmptyString, parseId } from "../lib/validate"
 
 export const router = express.Router()
@@ -34,10 +34,7 @@ router.post("/exercises", auth, async (req, res) => {
         })
         return res.status(201).json(exercise)
     } catch (e) {
-        if (
-            e instanceof Prisma.PrismaClientKnownRequestError &&
-            e.code === "P2002"
-        ) {
+        if (isUniqueViolation(e)) {
             return res
                 .status(400)
                 .json({ msg: "you already have an exercise with that name" })
@@ -89,10 +86,7 @@ router.patch("/exercises/:id", auth, async (req, res) => {
         })
         return res.json(updated)
     } catch (e) {
-        if (
-            e instanceof Prisma.PrismaClientKnownRequestError &&
-            e.code === "P2002"
-        ) {
+        if (isUniqueViolation(e)) {
             return res
                 .status(400)
                 .json({ msg: "you already have an exercise with that name" })
@@ -113,21 +107,22 @@ router.delete("/exercises/:id", auth, async (req, res) => {
         where: { id, userId },
     })
 
-    if (exercise) {
-        const workoutExercise = await prisma.workoutExercise.findFirst({
-            where: { exerciseId: exercise.id },
-        })
-
-        if (workoutExercise) {
-            return res.status(400).json({
-                msg: "cannot delete an exercise with workout history",
-            })
-        }
-
-        const deleteExercise = await prisma.exercise.delete({
-            where: { id: exercise.id },
-        })
-        return res.status(200).json(deleteExercise)
+    if (!exercise) {
+        return res.status(404).json({ msg: "exercise not found" })
     }
-    res.status(404).json({ msg: "exercise not found" })
+
+    const workoutExercise = await prisma.workoutExercise.findFirst({
+        where: { exerciseId: exercise.id },
+    })
+
+    if (workoutExercise) {
+        return res.status(400).json({
+            msg: "cannot delete an exercise with workout history",
+        })
+    }
+
+    const deleted = await prisma.exercise.delete({
+        where: { id: exercise.id },
+    })
+    return res.json(deleted)
 })
