@@ -42,7 +42,7 @@ A single gym visit.
 | Field | Type | Notes |
 |---|---|---|
 | id | Int | primary key |
-| sessionType | String | `"PUSH"`, `"PULL"`, or `"LEGS"` — uppercased before saving |
+| sessionType | String | `"PUSH"`, `"PULL"`, or `"LEGS"` by convention — uppercased before saving, but any text is accepted |
 | note | String? | optional |
 | date | DateTime | defaults to now; when the session started |
 | endedAt | DateTime? | `null` while the session is active. Equal to `date` when it ended before this field existed, so its duration is unknown |
@@ -183,7 +183,7 @@ prisma.set.findFirst({
 
 Prisma compiles each of these into a single query with the necessary joins — no separate round-trip needed to check ownership before acting.
 
-**Filter on the direct foreign key when you can, nest only when you must.** The `Set` delete route checks `workoutExerciseId` (its own foreign-key column) directly, and only nests through `workoutExercise: { session: { userId } } }` for the ownership check, since `Set` has no direct column back to `userId`:
+**Filter on the direct foreign key when you can, nest only when you must.** The `Set` delete route checks `workoutExerciseId` (its own foreign-key column) directly, and only nests through `workoutExercise: { session: { userId } }` for the ownership check, since `Set` has no direct column back to `userId`:
 
 ```typescript
 prisma.set.findFirst({
@@ -211,11 +211,11 @@ prisma.set.findFirst({
 
 **One error handler, at the end of `index.ts`.** Express recognises an error handler by its arity — four parameters (`err, req, res, next`) rather than three. Express 5 forwards a rejected promise from an `async` route handler to it automatically, which is why routes can let a failed query bubble instead of wrapping every call in `try/catch`. It logs the error server-side, maps `express.json()`'s `SyntaxError` to `400 "invalid JSON body"` (that one throws before any route runs, so no route-level `catch` could ever see it), and answers everything else with `500 "something went wrong"`. Without it, Express falls back to its built-in handler, which renders **HTML** — including a stack trace with absolute file paths outside production. A `404` catch-all sits just before it so an unmatched URL also returns JSON.
 
-**`try/catch` only where it maps a known error to a known status.** The two that remain — `P2002` on `POST /users` and `PATCH /exercises/:id` — translate a specific constraint violation into a specific `400`, then `throw e` so anything else reaches the global handler. A `catch` that turns every failure into a generic `400` is worse than none: it reports a server fault as a client one and hides the cause.
+**`try/catch` only where it maps a known error to a known status.** The three that remain — `P2002` on `POST /users`, `POST /exercises` and `PATCH /exercises/:id`, recognised by `isUniqueViolation` in `lib/prisma-errors.ts` — translate a specific constraint violation into a specific `400`, then `throw e` so anything else reaches the global handler. A `catch` that turns every failure into a generic `400` is worse than none: it reports a server fault as a client one and hides the cause.
 
 **Body fields are type-checked, not truth-checked.** `if (!name)` passes for `123`, which then fails inside Prisma or bcrypt and surfaces as a `500` for what is really a bad request. Every string field is checked with `isNonEmptyString`, so a wrong type is a `400` — and whitespace-only input, which a truthy check also lets through, is rejected with it.
 
-**Ids are parsed before they reach Prisma.** Every route that takes an `:id` runs it through `parseId` in `lib/validate.ts`, which returns `null` for anything that isn't a positive integer; the route then answers `404`. This is not cosmetic: `Number("abc")` is `NaN`, and Prisma throws a validation error on `NaN` rather than matching no rows, which surfaces as an unhandled rejection and Express's default HTML error page — complete with absolute file paths and source lines. Routes with two ids in the path parse both, since a valid first id doesn't make the second one safe. `404` rather than `400` keeps the answer identical to "this row exists but isn't yours", so the API never reveals which ids are real.
+**Ids are parsed before they reach Prisma.** Every route that takes an `:id` runs it through `parseId` in `lib/validate.ts`, which returns `null` for anything that isn't a positive integer; the route then answers `404`. This is not cosmetic: `Number("abc")` is `NaN`, and Prisma throws a validation error on `NaN` rather than matching no rows, which would surface as a `500` for what is really a missing row. Routes with two ids in the path parse both, since a valid first id doesn't make the second one safe. `404` rather than `400` keeps the answer identical to "this row exists but isn't yours", so the API never reveals which ids are real.
 
 **Uppercasing for uniqueness.** `Exercise.name` and `Session.sessionType` are uppercased before saving, so `"bench press"` and `"Bench Press"` don't become two different rows.
 
@@ -223,7 +223,7 @@ prisma.set.findFirst({
 
 **`return` after every response inside a conditional.** Without it, execution falls through past the `if` block and a second response gets attempted on the same request, which throws.
 
-**Delete = check, then act, wrapped in try/catch.** Every `DELETE` route follows the same shape: confirm ownership with a `findFirst`, then attempt the actual `prisma.<model>.delete()` inside a `try/catch`, returning the deleted record on success. The `catch` currently returns `400` on failure — worth revisiting (see note below).
+**Delete = check, then act.** Every `DELETE` route follows the same shape: confirm ownership with a `findFirst`, answer `404` if nothing matched, then delete and return the deleted record. There is no `try/catch`: an unexpected failure goes to the global error handler.
 
 **Blocking deletes that would break references.** `Exercise → WorkoutExercise` isn't a cascading relation, so the `Exercise` delete route checks for existing `WorkoutExercise` rows first and returns a friendly `400` instead of letting the database reject the delete with a raw foreign-key error.
 
@@ -257,7 +257,7 @@ Two optional variables control where it listens: `PORT` (default `8800`) and `HO
 
 - Sessions — create, read (list + by id), update, end, reopen, delete
 - Exercises — create, read (list), update, delete
-- WorkoutExercises — create (always empty), update (swap the exercise), delete (no read route yet; they come back nested inside `GET /sessions/:id`)
+- WorkoutExercises — create (always empty), update (swap the exercise), delete, and the previous entry for the same exercise. No plain read route; they come back nested inside `GET /sessions/:id`
 - Sets — create (one at a time), update, delete, read (list). `weight`
   stores fractions; `reps` stays whole
 - No update route for `User` yet
@@ -269,4 +269,5 @@ Two optional variables control where it listens: `PORT` (default `8800`) and `HO
 - Account editing — changing a user's own name, email, username or password
 - Streak / attendance tracking
 - Password reset flow (the `email` field exists in the schema for this)
-- Frontend (Next.js, planned)
+
+The frontend is a separate repo, [fitness-app-web](https://github.com/Turean/fitness-app-web).

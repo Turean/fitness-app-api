@@ -33,14 +33,18 @@ index.ts              # app entry point, mounts all routers
 routes/                # one file per resource
   users.ts             # user registration
   login.ts             # login + token verification
-  sessions.ts          # gym sessions (PUSH / PULL / LEGS)
+  sessions.ts          # gym sessions (PUSH / PULL / LEGS): log, end, reopen
   exercises.ts         # a user's exercise library
-  workoutExercises.ts  # links a session to an exercise
+  workoutExercises.ts  # links a session to an exercise; the previous entry for it
   sets.ts              # individual sets within a workout exercise
 middlewares/
   auth.ts              # verifies JWT, attaches user to res.locals
 lib/
   prisma.ts            # shared Prisma client instance
+  prisma-errors.ts     # recognises unique-constraint errors
+  session.ts           # error bodies shared by the session rules
+  token.ts             # signs JWTs
+  validate.ts          # body and id checks
 prisma/
   schema.prisma         # data model
   migrations/           # migration history
@@ -50,8 +54,8 @@ seed/
 
 ## Documentation
 
-Data model, relationships, design patterns, API reference, and current build status are all in **[spec.md](./spec.md)**.
+Data model, relationships, design patterns, API reference, and current build status are all in **[SPEC.md](./SPEC.md)**.
 
 ## Status
 
-Actively in progress as a developing project.
+Actively in progress as a developing project. The frontend is a separate repo, [fitness-app-web](https://github.com/Turean/fitness-app-web).
