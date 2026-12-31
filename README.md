@@ -40,6 +40,8 @@ routes/                # one file per resource
 middlewares/
   auth.ts              # verifies JWT, attaches user to res.locals
 lib/
+  credentials.ts       # sign-up rules, username and email normalising
+  login-limit.ts       # limits login attempts per username
   prisma.ts            # shared Prisma client instance
   prisma-errors.ts     # recognises unique-constraint errors
   session.ts           # error bodies shared by the session rules

@@ -107,14 +107,14 @@ The `auth` middleware verifies the token and attaches the payload to `res.locals
 <!-- prettier-ignore -->
 | Method | Path | Auth | Body | Notes |
 |---|---|---|---|---|
-| POST | `/users` | No | `name, username, email, password` | Registers a user and signs them in. Password hashed with bcrypt before saving. `201 { safeUser, token }` — the same shape as `/login`. `400` if a field is missing, `400 "username already taken"` or `400 "email already in use"` for whichever unique column collided. The field is read from the database's own constraint error, so there's no separate lookup that could race with the insert. |
+| POST | `/users` | No | `name, username, email, password` | Registers a user and signs them in. Password hashed with bcrypt before saving. `201 { safeUser, token }` — the same shape as `/login`. `400` if a field is missing or breaks a rule in *What counts as a valid account*, `400 "username already taken"` or `400 "email already in use"` for whichever unique column collided. The field is read from the database's own constraint error, so there's no separate lookup that could race with the insert. |
 
 ### Login
 
 <!-- prettier-ignore -->
 | Method | Path | Auth | Body | Notes |
 |---|---|---|---|---|
-| POST | `/login` | No | `username, password` | `{ safeUser, token }` on success. A wrong password and an unknown username both get the same `401 "invalid username or password"`, so the response doesn't reveal which usernames exist. |
+| POST | `/login` | No | `username, password` | `{ safeUser, token }` on success. A wrong password and an unknown username both get the same `401 "invalid username or password"`, so the response doesn't reveal which usernames exist. `429` with `Retry-After` after 10 attempts on one username — see *Login attempts are limited*. |
 | GET | `/verify` | Yes | — | Returns the logged-in user's own record. `401` if the token is valid but its user no longer exists — a token outlives a deleted account, and answering `200` with `null` would look like a signed-in user with no name. |
 
 ### Exercises
@@ -200,6 +200,10 @@ prisma.set.findFirst({
 **An ended session is locked.** Adding, changing or deleting its workout exercises and sets answers `409 "this session has ended"`; reopen it first. Its type and note can still be edited, and it can still be deleted. The check runs after the ownership check, so someone else's session stays a `404`.
 
 **One active session per user.** Starting or reopening a session answers `409` while another has `endedAt: null`.
+
+**What counts as a valid account.** `username` is 3 to 30 letters, numbers, dots, dashes or underscores; `email` has to look like an address; `password` is at least 8 characters and at most 72 bytes, because bcrypt silently ignores anything past that. Usernames and emails are trimmed and lowercased by `normalize` in `lib/credentials.ts`, both when registering and when logging in, so `Sam`, `sam` and `sam ` are one account. Passwords are never altered. Login doesn't apply the password rules, so accounts from before them still work.
+
+**Login attempts are limited.** `lib/login-limit.ts` allows 10 attempts per username in 15 minutes, then answers `429`, even to the right password. A successful login clears the count. Attempts are counted *before* bcrypt runs, so many guesses sent at once can't slip through together. Unknown usernames are counted too, so a `429` doesn't reveal which exist. The key is the username, not the IP, because every request reaches the API from the web server; Nginx limits by IP (see the deployment guide). The cost is that someone can lock a username out of *logging in* for up to 15 minutes; devices already signed in aren't affected. Counts live in memory, for at most 10,000 usernames, so a restart clears them, and running more than one API process would need a shared store.
 
 **What counts as a valid set.** `reps` must be an integer greater than 0 — a set with no reps isn't a set. `weight` is a `Float` and only has to be a finite number **greater than or equal to 0**. Both ends of that matter: 0 is a real value, since a bodyweight pull-up carries no added load, and fractions are real too — 2.5 kg plates and 1.25 kg microplates make 7.5 and 22.5 ordinary working weights. `reps` stays an integer; half a repetition isn't a thing. Neither is truth-checked, since `if (!weight)` would reject that legitimate 0.
 

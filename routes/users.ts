@@ -1,6 +1,12 @@
 import express from "express"
 import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
+import {
+    isValidEmail,
+    isValidUsername,
+    normalize,
+    passwordProblem,
+} from "../lib/credentials"
 import { isUniqueViolation, uniqueFields } from "../lib/prisma-errors"
 import { isNonEmptyString } from "../lib/validate"
 import { signToken } from "../lib/token"
@@ -22,12 +28,32 @@ router.post("/users", async (req, res) => {
         return res.status(400).json({ msg: "All fields are required" })
     }
 
+    const account = {
+        name: name.trim(),
+        username: normalize(username),
+        email: normalize(email),
+    }
+
+    if (!isValidUsername(account.username)) {
+        return res.status(400).json({
+            msg: "username must be 3 to 30 letters, numbers, dots, dashes or underscores",
+        })
+    }
+
+    if (!isValidEmail(account.email)) {
+        return res.status(400).json({ msg: "enter a valid email address" })
+    }
+
+    const problem = passwordProblem(password)
+
+    if (problem) {
+        return res.status(400).json({ msg: problem })
+    }
+
     try {
         const user = await prisma.user.create({
             data: {
-                name,
-                username,
-                email,
+                ...account,
                 password: await bcrypt.hash(password, 10),
             },
         })
